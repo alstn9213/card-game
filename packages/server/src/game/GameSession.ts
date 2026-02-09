@@ -40,7 +40,7 @@ export class GameSession {
     this.socket.emit(ServerEvents.GAME_STATE_UPDATE, context.state);
   }
   
-  // 소켓 전파 헬퍼
+  // 소켓 리스너
   private setupListeners() {
     this.socket.on(ClientEvents.JOIN_GAME, (deck: string[]) => {
       this.handleStartGame(deck);
