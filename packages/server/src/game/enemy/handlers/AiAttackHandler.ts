@@ -35,6 +35,12 @@ export class AiAttackHandler {
 
         targetUnit.currentHp -= enemyUnit.attackPower;
 
+        state.attackLogs.push({
+          attackerId: enemyUnit.id,
+          targetId: targetUnit.id,
+          damage: enemyUnit.attackPower
+        });
+
         this.handleOverkill(state, enemyUnit, targetUnit, targetHpBeforeAttack);
 
         GameUtils.processUnitDeath(state, {

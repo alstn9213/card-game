@@ -2,6 +2,11 @@ import { GameStatus, ErrorCode } from "@card-game/shared";
 import { GameContext } from "./GameContextFactory";
 import { BaseGameManager } from "./BaseGameManager";
 
+// 클라이언트 애니메이션 싱크를 위한 상수
+const ANIMATION_INTERVAL = 600; // 공격 간 간격 (useAttackEffects의 index * 600과 일치)
+const ANIMATION_DURATION = 1000; // 공격 시작부터 복귀 완료까지 걸리는 시간 (넉넉하게 잡음)
+const TURN_END_BUFFER = 500; // 모든 애니메이션 종료 후 턴 넘기기 전 여유 시간
+
 export class GameLoopManager extends BaseGameManager {
   private timers: NodeJS.Timeout[] = [];
 
@@ -33,7 +38,7 @@ export class GameLoopManager extends BaseGameManager {
 
       // 게임이 계속 진행 중이라면 플레이어 턴 전환 대기
       if (state.gameStatus === GameStatus.ENEMY_TURN) {
-        const delay = 1500 + (state.attackLogs.length * 600);
+        const delay = this.calculateTurnDelay(state.attackLogs.length);
         await this.wait(delay);
 
         // 대기 후 상태 재확인 (그 사이 게임이 끝났거나 유저가 나갔을 수 있음)
@@ -60,6 +65,18 @@ export class GameLoopManager extends BaseGameManager {
   public clearTimers() {
     this.timers.forEach(t => clearTimeout(t));
     this.timers = [];
+  }
+
+  // 애니메이션 시간을 고려한 정밀 대기 시간 계산
+  private calculateTurnDelay(logCount: number): number {
+    if (logCount === 0) {
+      return 1500; // 공격이 없으면 기본 1.5초 대기
+    }
+
+    // 마지막 공격이 시작되는 시간: (N-1) * 간격
+    // 전체 소요 시간: 마지막 공격 시작 시간 + 애니메이션 지속 시간 + 버퍼
+    const totalDuration = ((logCount - 1) * ANIMATION_INTERVAL) + ANIMATION_DURATION;
+    return totalDuration + TURN_END_BUFFER;
   }
 
   // Promise 기반의 대기 함수

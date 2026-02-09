@@ -51,7 +51,7 @@ const createInitialGameState = (): GameState => {
     turn: 1,
     round: 1,
     
-    gameStatus: GameStatus.PLAYER_TURN,
+    gameStatus: GameStatus.ENEMY_TURN,
     shopItems: [],
     currentRoundEnemies: [],
     attackLogs: []

@@ -80,22 +80,16 @@ export class GameSession {
     });
   }
 
-  // 게임 시작 헬퍼
+  // 게임 시작 핸들러
   private handleStartGame(playerDeck: string[]) {
     try {
       // 이전 게임의 타이머가 남아있을 수 있으므로 정리
       this.gameLoopManager.clearTimers();
       this.gameContext = createGameContext(playerDeck);
-      
-      const isSuccess = this.gameActionManager.execute((context) => {
+      this.gameActionManager.execute((context) => {
         context.enemyManager.spawnEnemies();
         context.turnManager.endEnemyTurn();
-      }, "GameSession: StartGame");
-
-      // 초기화 로직(적 소환 등) 실패 시 생성된 불완전한 게임 컨텍스트 파기
-      if (!isSuccess) {
-        this.gameContext = null;
-      }
+      }, "GameSession: StartGame");     
     } 
     
     catch (err: unknown) {
@@ -122,27 +116,25 @@ export class GameSession {
       // [패 -> 필드 병합 로직]
       if (card.type === CardType.UNIT && targetId) {
         mergedUnit = context.playerManager.mergeHandCard(cardIndex, targetId);
+        if (mergedUnit) {
+          this.socket.emit(ServerEvents.MERGE_SUCCESS, {
+          unitId: mergedUnit.id,
+          level: mergedUnit.cardStack
+          });
+        }
       } 
       
       // [일반 카드 플레이 로직]
       else {
         playedCard = context.playerManager.playCard(cardIndex, targetId);
+        if (playedCard && playedCard.type === CardType.SPELL) {
+          this.socket.emit(ServerEvents.SPELL_CAST, {
+          cardId: playedCard.cardId,
+          targetId: targetId
+          });
+        }
       }
-    }, "GameSession: PlayCard");
-
-    if (mergedUnit) {
-      this.socket.emit(ServerEvents.MERGE_SUCCESS, {
-        unitId: mergedUnit.id,
-        level: mergedUnit.cardStack
-      });
-    }
-
-    if (playedCard && playedCard.type === CardType.SPELL) {
-      this.socket.emit(ServerEvents.SPELL_CAST, {
-        cardId: playedCard.cardId,
-        targetId: targetId
-      });
-    }
+    }, "GameSession: PlayCard");    
   }
 
   // 플레이어의 상대 공격 핸들러
@@ -192,16 +184,15 @@ export class GameSession {
     this.gameActionManager.execute(
       (context) => {
         mergedUnit = context.playerManager.mergeFieldUnits(sourceId, targetId);
+        if (mergedUnit) {
+          this.socket.emit(ServerEvents.MERGE_SUCCESS, {
+            unitId: mergedUnit.id,
+            level: mergedUnit.cardStack
+          });
+        }
       },
       "GameSession: MergeFieldUnits"
-    );
-
-    if (mergedUnit) {
-      this.socket.emit(ServerEvents.MERGE_SUCCESS, {
-        unitId: mergedUnit.id,
-        level: mergedUnit.cardStack
-      });
-    }
+    );   
   }
 
   // 상점 진입 핸들러

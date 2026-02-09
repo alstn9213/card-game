@@ -16,23 +16,11 @@ export class EnemyManager {
 
   // 몬스터 소환 메서드
   public spawnEnemies(): void {
-    const state = this.getState();
-
-    if (state.gameStatus !== GameStatus.ENEMY_TURN) {
-      throw createError(ErrorCode.NOT_ENEMY_TURN);
-    }
-
     this.enemySpawnHandler.execute();
   }
 
   // 공격 메서드
   public attack(): void {
-    const state = this.getState();
-
-    if (state.gameStatus !== GameStatus.ENEMY_TURN) {
-      throw createError(ErrorCode.NOT_ENEMY_TURN);
-    }
-
     this.aiAttackHandler.execute();
   }
 }

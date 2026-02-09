@@ -102,12 +102,7 @@ export class TurnManager {
   // 다음 라운드를 시작하는 메서드
   public startNextRound() {
     const state = this.getState();
-
-    if (state.gameStatus !== GameStatus.SHOP) {
-      throw createError(ErrorCode.GAME_NOT_SHOP);
-    }
-
-    state.gameStatus = GameStatus.PLAYER_TURN;
+    state.gameStatus = GameStatus.ENEMY_TURN;
     state.round++;
     this.startPlayerTurn(true);
   }
@@ -115,11 +110,6 @@ export class TurnManager {
   // 승리 화면에서 상점으로 진입하는 메서드
   public enterShop() {
     const state = this.getState();
-
-    if (state.gameStatus !== GameStatus.ROUND_VICTORY) {
-      throw createError(ErrorCode.GAME_NOT_SHOP);
-    }
-    
     state.gameStatus = GameStatus.SHOP;
   }
 }

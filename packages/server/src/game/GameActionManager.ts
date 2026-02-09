@@ -16,7 +16,7 @@ export class GameActionManager extends BaseGameManager {
     contextName: string = "GameAction"
   ): boolean {
     try {
-      const context = this.validateContext();
+      const context = super.validateContext();
       action(context);
       context.turnManager.updateGameStatus();
       this.broadcastState();
