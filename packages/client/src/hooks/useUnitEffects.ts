@@ -6,7 +6,6 @@ import { useTimeoutManager } from "./useTimeoutManager";
 export const useUnitEffects = (unit: FieldUnit | null) => {
   const [damageText, setDamageText] = useState<{ id: string; text: string } | null>(null);
   const [isShaking, setIsShaking] = useState(false);
-  const [isLevelUp, setIsLevelUp] = useState(false);
   const [floatingTexts, setFloatingTexts] = useState<{ id: string; text: string; color: string }[]>([]);
   const prevUnitRef = useRef<FieldUnit | null>(unit);
   const { addTimeout } = useTimeoutManager();
@@ -14,7 +13,6 @@ export const useUnitEffects = (unit: FieldUnit | null) => {
   const unitId = unit?.id;
   const currentHp = unit?.currentHp;
   const hasAttacked = unit?.hasAttacked;
-  const cardStack = unit?.cardStack;
   const attackPower = unit?.attackPower;
   const maxHp = unit?.maxHp;
 
@@ -28,10 +26,7 @@ export const useUnitEffects = (unit: FieldUnit | null) => {
     addTimeout(() => setIsShaking(false), 500);
   };
 
-  const triggerLevelUp = () => {
-    setIsLevelUp(true);
-    addTimeout(() => setIsLevelUp(false), 1500);
-  };
+ 
 
   const addFloatingText = (text: string, color: string) => {
     const id = uuidv4();
@@ -73,10 +68,7 @@ export const useUnitEffects = (unit: FieldUnit | null) => {
     if (unit && prevUnit && unit.id === prevUnit.id) {
       checkCombatStatus(prevUnit, unit);
       checkStatChanges(prevUnit, unit);
-      // 카드 스택이 변하면 레벨업 이펙트
-      if (unit.cardStack > prevUnit.cardStack) {
-        triggerLevelUp();
-      }
+    
     } 
     
     // 유닛이 사라질 때 체력이 남아있던 경우에만 데미지 표시 (이미 죽은 유닛 제외)
@@ -86,12 +78,11 @@ export const useUnitEffects = (unit: FieldUnit | null) => {
 
     prevUnitRef.current = unit;
     
-  }, [unitId, currentHp, hasAttacked, cardStack, attackPower, maxHp]);
+  }, [unitId, currentHp, hasAttacked, attackPower, maxHp]);
 
   return { 
     damageText, 
     isShaking, 
-    isLevelUp, 
     floatingTexts 
   };
 };

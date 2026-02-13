@@ -33,16 +33,14 @@ export class EnemySpawnHandler {
         continue;
       }
       
-      const stack = this.calculateStack(state.round);
 
       state.enemyField[slotIndex] = {
         ...randomUnit,
         id: uuidv4(),
-        maxHp: randomUnit.maxHp * stack,
-        attackPower: randomUnit.attackPower * stack,
-        currentHp: randomUnit.maxHp * stack,
+        maxHp: randomUnit.maxHp,
+        attackPower: randomUnit.attackPower,
+        currentHp: randomUnit.maxHp,
         hasAttacked: false,
-        cardStack: stack
       };
 
       // 이번 라운드에 등장한 적 기록 (상점 판매용)
@@ -74,15 +72,7 @@ export class EnemySpawnHandler {
     return Math.floor(Math.random() * (max - min + 1)) + min;
   }
 
-  // 라운드별 유닛 스택(레벨) 계산 헬퍼
-  private calculateStack(round: number): number {
-    // 10라운드마다 기본 스택 1 증가 (1~10: 1, 11~20: 2 ...)
-    const baseStack = Math.ceil(round / 10);
-    // 20% 확률로 +1 스택
-    const bonus = Math.random() < 0.2 ? 1 : 0;
-    return baseStack + bonus;
-  }
-
+  
   // 라운드별 등장 유닛 필터링 헬퍼
   private getUnitsForRound(round: number): UnitCard[] {
     // 10라운드마다 최대 코스트 증가 (1~10: 1코스트, 11~20: 2코스트 ...)

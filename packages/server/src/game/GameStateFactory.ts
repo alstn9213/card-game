@@ -29,7 +29,7 @@ export const initializeGame = (playerDeck?: string[]): GameState => {
 // --- 헬퍼 함수 ---
 
 const createInitialGameState = (): GameState => {
-  const emptyField: FieldUnit[] = [null, null, null, null, null];
+  const emptyField: (FieldUnit | null)[] = [null, null, null, null, null];
 
   return {
     player: {

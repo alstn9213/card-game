@@ -37,6 +37,11 @@ export const useAttackEffects = (
     cachePosition(TargetSource.PLAYER);
   }, [playerField, enemyField, getUnitCenter]);
 
+  // Promise 기반의 대기 함수
+  const wait = (ms: number) => new Promise<void>((resolve) => {
+    addTimeout(resolve, ms);
+  });
+
   // 공격 애니메이션 처리 (attackLogs 기반)
   useEffect(() => {
     if (!attackLogs) {
@@ -52,60 +57,70 @@ export const useAttackEffects = (
     const newLogs = attackLogs.slice(processedLogCount.current);
     
     if (newLogs.length > 0) {
-      newLogs.forEach((log, index) => {
-        addTimeout(() => {
-          triggerAttackAnimation(log);
-        }, index * 600);
-      });
+      // 중복 실행 방지를 위해 카운트를 먼저 업데이트
       processedLogCount.current = attackLogs.length;
-    }
-  }, [attackLogs, addTimeout]);
 
-  const triggerAttackAnimation = (log: { attackerId: string; targetId: string; damage: number }) => {
+      const runAnimations = async () => {
+        for (const log of newLogs) {
+          await triggerAttackAnimation(log);
+        }
+      };
+
+      runAnimations();
+    }
+  }, [attackLogs]);
+
+  const triggerAttackAnimation = async (log: { attackerId: string; targetId: string; damage: number }) => {
     const { attackerId, targetId } = log;
     // 현재 위치를 가져오거나, 없으면 캐시된 마지막 위치 사용
     const start = getUnitCenter(attackerId) || lastKnownPositions.current.get(attackerId);
     const end = getUnitCenter(targetId) || lastKnownPositions.current.get(targetId);
     const attackerEl = getUnitElement(attackerId);
 
-    if (start && end && attackerEl) {
-      const dx = end.x - start.x;
-      const dy = end.y - start.y;
+    // 요소가 없으면 상태만 업데이트하고 종료
+    if (!start || !end || !attackerEl) {
+      setGameState((prev) => (prev ? applyLogToState(prev, log) : null));
+      return;
+    }
 
-      attackerEl.style.setProperty('--attack-dx', `${dx}px`);
-      attackerEl.style.setProperty('--attack-dy', `${dy}px`);
-      attackerEl.classList.add('attacking-unit');
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
 
-      let isImpactHandled = false;
+    // 1. 공격 시작 (이동)
+    attackerEl.style.setProperty('--attack-dx', `${dx}px`);
+    attackerEl.style.setProperty('--attack-dy', `${dy}px`);
+    attackerEl.classList.add('attacking-unit');
 
-      const handleImpact = (e?: TransitionEvent) => {
-        if (isImpactHandled) return;
-        
-        if (e) {
-          if (e.target !== attackerEl) return;
-          if (e.propertyName !== 'transform') return;
+    // 2. 타격 시점까지 대기 (CSS transition duration과 맞춤 + 안전장치)
+    await new Promise<void>((resolve) => {
+      const handleTransitionEnd = (e: TransitionEvent) => {
+        if (e.propertyName === 'transform') {
+          attackerEl.removeEventListener('transitionend', handleTransitionEnd);
+          resolve();
         }
-        
-        isImpactHandled = true;
-        attackerEl.removeEventListener('transitionend', handleImpact);
-
-        // GameLogUtils를 사용하여 상태 업데이트 (애니메이션 동기화)
-        setGameState((prev) => (prev ? applyLogToState(prev, log) : null));
-
-        // 원위치로 복귀 애니메이션 시작
-        attackerEl.classList.add('returning');
-        
-        addTimeout(() => {
-          attackerEl.classList.remove('attacking-unit', 'returning');
-          attackerEl.style.removeProperty('--attack-dx');
-          attackerEl.style.removeProperty('--attack-dy');
-        }, 400);
       };
-
-      attackerEl.addEventListener('transitionend', handleImpact);
       
-      // 안전장치: 트랜지션 이벤트가 발생하지 않을 경우를 대비 (0.2s duration + buffer)
-      addTimeout(() => handleImpact(), 300);
-    } 
+      attackerEl.addEventListener('transitionend', handleTransitionEnd);
+      
+      // 트랜지션 이벤트가 발생하지 않을 경우를 대비한 타임아웃 (300ms)
+      addTimeout(() => {
+        attackerEl.removeEventListener('transitionend', handleTransitionEnd);
+        resolve();
+      }, 300);
+    });
+
+    // 3. 데미지 적용 및 상태 업데이트 (이펙트 발생)
+    setGameState((prev) => (prev ? applyLogToState(prev, log) : null));
+
+    // 4. 복귀 애니메이션 시작
+    attackerEl.classList.add('returning');
+    
+    // 5. 복귀 완료 대기 (400ms)
+    await wait(400);
+
+    // 6. 정리 (초기화)
+    attackerEl.classList.remove('attacking-unit', 'returning');
+    attackerEl.style.removeProperty('--attack-dx');
+    attackerEl.style.removeProperty('--attack-dy');
   };
 };

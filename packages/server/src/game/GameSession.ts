@@ -1,15 +1,31 @@
-import { ClientToServerEvents, ServerToClientEvents, ClientEvents, ServerEvents, ErrorCode, createError, CardType, FieldUnit, GameCard, GameError } from "@card-game/shared";
+import { ClientToServerEvents, ServerToClientEvents, ClientEvents, ServerEvents, ErrorCode, createError, CardType, FieldUnit, GameCard, GameError, GameState, GameStatus } from "@card-game/shared";
 import { Socket } from "socket.io";
-import { GameLoopManager } from "./GameLoopManager";
+import { GameLoopManager, GameLoopContext } from "./GameLoopManager";
 import { ErrorHandler } from "./ErrorHandler";
-import { createGameContext, GameContext } from "./GameContextFactory";
-import { GameActionManager } from "./GameActionManager";
+import { PlayerManager } from "./player/PlayerManager";
+import { EnemyManager } from "./enemy/EnemyManager";
+import { TurnManager } from "./TurnManager";
+import { ShopManager } from "./shop/ShopManager";
+import { GameRuleManager } from "./GameRuleManager";
+import { SpellManager } from "./spells/SpellManager";
+import { initializeGame } from "./GameStateFactory";
+
+interface GameSessionContext extends GameLoopContext {
+  playerManager: PlayerManager;
+  shopManager: ShopManager;
+  spellManager: SpellManager;
+}
 
 export class GameSession {
   private socket: Socket<ClientToServerEvents, ServerToClientEvents>;
-  private gameContext: GameContext | null = null;
   private gameLoopManager: GameLoopManager;
-  private gameActionManager: GameActionManager;
+  private state: GameState | null = null;
+  private playerManager: PlayerManager | null = null;
+  private enemyManager: EnemyManager | null = null;
+  private turnManager: TurnManager | null = null;
+  private shopManager: ShopManager | null = null;
+  private gameRuleManager: GameRuleManager | null = null;
+  private spellManager: SpellManager | null = null;
 
   constructor(socket: Socket) {
     this.socket = socket;
@@ -18,15 +34,10 @@ export class GameSession {
       ErrorHandler.handleError(this.socket, error, code, context);
 
     this.gameLoopManager = new GameLoopManager(
-      () => this.gameContext,
+      () => this.getGameLoopContext(),
       () => this.broadcastState(),
-      errorHandler
-    );
-
-    this.gameActionManager = new GameActionManager(
-      () => this.gameContext,
-      () => this.broadcastState(),
-      errorHandler
+      errorHandler,
+      () => this.updateGameStatus()
     );
 
     this.setupListeners();
@@ -36,8 +47,9 @@ export class GameSession {
 
   // 게임 상태 최신화 헬퍼
   private broadcastState() {
-    const context = this.validateGameContext();
-    this.socket.emit(ServerEvents.GAME_STATE_UPDATE, context.state);
+    if (this.state) {
+      this.socket.emit(ServerEvents.GAME_STATE_UPDATE, this.state);
+    }
   }
   
   // 소켓 리스너
@@ -66,17 +78,13 @@ export class GameSession {
       this.handleBuyCard(cardIndex);
     });
 
-    this.socket.on(ClientEvents.MERGE_FIELD_UNITS, (sourceId: string, targetId: string) => {
-      this.handleMergeFieldUnits(sourceId, targetId);
-    });
-
     this.socket.on(ClientEvents.ENTER_SHOP, () => {
       this.handleEnterShop();
     });
 
     this.socket.on("disconnect", () => {
       this.gameLoopManager.clearTimers();
-      this.gameContext = null;
+      this.clearGameSession();
     });
   }
 
@@ -85,61 +93,53 @@ export class GameSession {
     try {
       // 이전 게임의 타이머가 남아있을 수 있으므로 정리
       this.gameLoopManager.clearTimers();
-      this.gameContext = createGameContext(playerDeck);
-      this.gameActionManager.execute((context) => {
+      
+      this.state = initializeGame(playerDeck);
+      this.spellManager = new SpellManager(() => this.state!);
+      this.playerManager = new PlayerManager(() => this.state!, this.spellManager);
+      this.enemyManager = new EnemyManager(() => this.state!);
+      this.turnManager = new TurnManager(() => this.state!);
+      this.shopManager = new ShopManager(() => this.state!);
+      this.gameRuleManager = new GameRuleManager(() => this.state!);
+
+      this.executeAction((context) => {
         context.enemyManager.spawnEnemies();
         context.turnManager.endEnemyTurn();
       }, "GameSession: StartGame");     
     } 
     
     catch (err: unknown) {
-      this.gameContext = null;
+      this.clearGameSession();
       ErrorHandler.handleError(this.socket, err, ErrorCode.UNKNOWN_ERROR, "GameSession: StartGame");
     }
   }
 
   
-  // 카드소환 및 병합 핸들러
+  // 카드소환 핸들러
   private handlePlayCard(cardIndex: number, targetId?: string) {
-    let mergedUnit: FieldUnit | undefined;
     let playedCard: GameCard | null = null;
 
-    this.gameActionManager.execute((context) => {
+    this.executeAction((context) => {
       const state = context.state;
       const card = state.hand[cardIndex];
 
       if (!card) {
-        console.warn("[GameSession] card가 없습니다.");
         return;
       }
 
-      // [패 -> 필드 병합 로직]
-      if (card.type === CardType.UNIT && targetId) {
-        mergedUnit = context.playerManager.mergeHandCard(cardIndex, targetId);
-        if (mergedUnit) {
-          this.socket.emit(ServerEvents.MERGE_SUCCESS, {
-          unitId: mergedUnit.id,
-          level: mergedUnit.cardStack
-          });
-        }
-      } 
-      
-      // [일반 카드 플레이 로직]
-      else {
-        playedCard = context.playerManager.playCard(cardIndex, targetId);
-        if (playedCard && playedCard.type === CardType.SPELL) {
-          this.socket.emit(ServerEvents.SPELL_CAST, {
-          cardId: playedCard.cardId,
-          targetId: targetId
-          });
-        }
+      playedCard = context.playerManager.playCard(cardIndex, targetId);
+      if (playedCard && playedCard.type === CardType.SPELL) {
+        this.socket.emit(ServerEvents.SPELL_CAST, {
+        cardId: playedCard.cardId,
+        targetId: targetId
+        });
       }
     }, "GameSession: PlayCard");    
   }
 
   // 플레이어의 상대 공격 핸들러
   private handleAttack(attackerId: string, targetId: string) {
-    this.gameActionManager.execute(
+    this.executeAction(
       (context) => context.playerManager.attack(attackerId, targetId),
       "GameSession: Attack"
     );
@@ -147,7 +147,7 @@ export class GameSession {
 
    // 플레이어 턴이 끝나면 상대 로직 실행 핸들러
   private handleEndTurn() {
-    const success = this.gameActionManager.execute(
+    const success = this.executeAction(
       (context) => context.turnManager.endPlayerTurn(),
       "GameSession: EndTurn"
     );
@@ -159,7 +159,7 @@ export class GameSession {
 
   // 상점에서 카드 구매 핸들러  
   private handleBuyCard(cardIndex: number) {
-    this.gameActionManager.execute(
+    this.executeAction(
       (context) => context.shopManager.buyCard(cardIndex),
       "GameSession: BuyCard"
     );
@@ -167,7 +167,7 @@ export class GameSession {
 
   // 다음 라운드 진행 핸들러
   private handleContinueRound() {
-    this.gameActionManager.execute(
+    this.executeAction(
       (context) => {
         context.turnManager.startNextRound();
         context.enemyManager.spawnEnemies();
@@ -177,40 +177,76 @@ export class GameSession {
     );
   }
 
-  // 필드에서 카드 병합 핸들러
-  private handleMergeFieldUnits(sourceId: string, targetId: string) {
-    let mergedUnit: FieldUnit | undefined;
-
-    this.gameActionManager.execute(
-      (context) => {
-        mergedUnit = context.playerManager.mergeFieldUnits(sourceId, targetId);
-        if (mergedUnit) {
-          this.socket.emit(ServerEvents.MERGE_SUCCESS, {
-            unitId: mergedUnit.id,
-            level: mergedUnit.cardStack
-          });
-        }
-      },
-      "GameSession: MergeFieldUnits"
-    );   
-  }
 
   // 상점 진입 핸들러
   private handleEnterShop() {
-    this.gameActionManager.execute(
+    this.executeAction(
       (context) => context.turnManager.enterShop(),
       "GameSession: EnterShop"
     );
   }
 
-  
-  // 매니저 반환 및 유효성 검사 헬퍼
-  private validateGameContext(): GameContext {
-    if (!this.gameContext) {
-      throw createError(ErrorCode.GAME_NOT_STARTED);
+  // 액션 실행 헬퍼
+  private executeAction(
+    action: (context: GameSessionContext) => void,
+    contextName: string
+  ): boolean {
+    try {
+      const context = this.validateSessionContext();
+      action(context);
+      this.updateGameStatus();
+      this.broadcastState();
+      return true;
+    } 
+    
+    catch (error) {
+      ErrorHandler.handleError(this.socket, error, ErrorCode.UNKNOWN_ERROR, contextName);
+      return false;
     }
-    return this.gameContext;
+  }
+  
+  // 게임 상태 업데이트 (승패 체크 및 라운드 클리어 체크)
+  private updateGameStatus() {
+    if (this.gameRuleManager) {
+      this.gameRuleManager.updateGameStatus();
+    }
   }
 
- 
+  // 세션 컨텍스트 유효성 검사 및 생성
+  private validateSessionContext(): GameSessionContext {
+    if (!this.state || !this.playerManager || !this.enemyManager || !this.turnManager || !this.shopManager || !this.spellManager) {
+      throw createError(ErrorCode.GAME_NOT_STARTED);
+    }
+    return {
+      state: this.state,
+      playerManager: this.playerManager,
+      enemyManager: this.enemyManager,
+      turnManager: this.turnManager,
+      shopManager: this.shopManager,
+      spellManager: this.spellManager
+    };
+  }
+
+  // GameLoopManager용 컨텍스트 반환
+  private getGameLoopContext(): GameLoopContext | null {
+    if (!this.state || !this.turnManager || !this.enemyManager) {
+      return null;
+    }
+    return {
+      state: this.state,
+      turnManager: this.turnManager,
+      enemyManager: this.enemyManager
+    };
+  }
+
+  // 세션 초기화
+  private clearGameSession() {
+    this.state = null;
+    this.playerManager = null;
+    this.enemyManager = null;
+    this.turnManager = null;
+    this.shopManager = null;
+    this.gameRuleManager = null;
+    this.spellManager = null;
+  }
 }

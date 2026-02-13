@@ -2,22 +2,17 @@ import { SpellManager } from './../spells/SpellManager';
 import { GameState, ErrorCode, createError, GameStatus, CardType, FieldUnit, TargetSource, GameCard } from "@card-game/shared";
 import { PlayCardHandler } from "./handlers/PlayCardHandler";
 import { AttackHandler } from "./handlers/AttackHandler";
-import { MergeHandler } from "./handlers/MergeHandler";
 
 export class PlayerManager {
   private playCardHandler: PlayCardHandler;
   private attackHandler: AttackHandler;
-  private mergeHandler: MergeHandler;
-  private spellManager: SpellManager;
-
 
   constructor(
-    private getState: () => GameState
+    private getState: () => GameState,
+    private spellManager: SpellManager
   ) {
-    this.spellManager = new SpellManager(getState);
     this.playCardHandler = new PlayCardHandler(getState, this.spellManager);
     this.attackHandler = new AttackHandler(getState);
-    this.mergeHandler = new MergeHandler(getState);
 
   }
 
@@ -36,7 +31,7 @@ export class PlayerManager {
     }
 
     if (card.type === CardType.UNIT || card.type === CardType.SPELL) {
-      this.playCardHandler.execute(cardIndex, targetId);
+      this.playCardHandler.execute(cardIndex, targetId as string);
       return card;
     } 
     
@@ -52,21 +47,5 @@ export class PlayerManager {
     this.attackHandler.execute(attackerId, targetId);
   }
 
-  // 패에서 카드 겹치기 메서드
-  public mergeFieldUnits(sourceId: string, targetId: string): FieldUnit {
-    const state = this.getState();
-    if (state.gameStatus !== GameStatus.PLAYER_TURN) {
-      throw createError(ErrorCode.NOT_YOUR_TURN);
-    }
-    return this.mergeHandler.execute(sourceId, targetId);
-  }
 
-  // 필드에서 카드 겹치기 메서드
-  public mergeHandCard(cardIndex: number, targetId: string): FieldUnit {
-    const state = this.getState();
-    if (state.gameStatus !== GameStatus.PLAYER_TURN) {
-      throw createError(ErrorCode.NOT_YOUR_TURN);
-    }
-    return this.mergeHandler.execute(cardIndex, targetId);
-  }
 }

@@ -9,7 +9,7 @@ import {
 } from "@card-game/shared";
 import { calculateSyncedState } from "../utils/GameLogUtils";
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "http://localhost:3000";
+const SOCKET_URL = "http://localhost:3000";
 
 const SOCKET_OPTIONS = {
   transports: ["websocket"],

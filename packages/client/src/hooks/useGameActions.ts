@@ -51,12 +51,6 @@ export const useGameActions = (
     }
   }, [socket, checkConnection]);
 
-  const mergeFieldUnits = useCallback((sourceUnitId: string, targetUnitId: string) => {
-    if (checkConnection()) {
-      socket?.emit(ClientEvents.MERGE_FIELD_UNITS, sourceUnitId, targetUnitId);
-    }
-  }, [socket, checkConnection]);
-
   const enterShop = useCallback(() => {
     if (checkConnection()) {
       socket?.emit(ClientEvents.ENTER_SHOP);
@@ -70,7 +64,6 @@ export const useGameActions = (
     attack,
     buyCard,
     continueRound,
-    mergeFieldUnits,
     enterShop
   };
 };

@@ -20,12 +20,20 @@ export class GameUtils {
     
     // 적 유닛 확인
     if (enemyIndex !== -1) {
-      return { target: state.enemyField[enemyIndex]!, index: enemyIndex, source: TargetSource.ENEMY_FIELD };
+      return { 
+        target: state.enemyField[enemyIndex]!,
+        index: enemyIndex, 
+        source: TargetSource.ENEMY_FIELD 
+      };
     }
     
     // 플레이어 본체 확인
     if (targetId === state.player.id) {
-      return { target: state.player, index: -1, source: TargetSource.PLAYER };
+      return { 
+        target: state.player,
+        index: -1, 
+        source: TargetSource.PLAYER 
+      };
     }
     
     // 플레이어 유닛 확인
@@ -33,7 +41,11 @@ export class GameUtils {
       return { target: state.playerField[playerIndex]!, index: playerIndex, source: TargetSource.PLAYER_FIELD };
     }
 
-    return { target: undefined, index: -1, source: TargetSource.NONE };
+    return { 
+      target: undefined, 
+      index: -1, 
+      source: TargetSource.NONE 
+    };
   }
 
   /**
@@ -100,7 +112,6 @@ export class GameUtils {
       attackPower: cardData.attackPower,
       maxHp: cardData.maxHp,
       currentHp: cardData.maxHp,
-      cardStack: 1,
       hasAttacked: false, 
     };
     state.playerField[emptySlotIndex] = newUnit;

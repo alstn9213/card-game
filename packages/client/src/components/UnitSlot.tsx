@@ -26,7 +26,7 @@ export const UnitSlot = forwardRef<HTMLDivElement, UnitSlotProps>(({
   onDragStart 
 }, ref) => {
   const [showTooltip, setShowTooltip] = useState(false);
-  const { damageText, isShaking, isLevelUp, floatingTexts } = useUnitEffects(unit);
+  const { damageText, isShaking, floatingTexts } = useUnitEffects(unit);
 
   // 유닛 정보가 바뀌면(라운드 전환 등) 툴팁 닫기
   useEffect(() => {
@@ -63,18 +63,6 @@ export const UnitSlot = forwardRef<HTMLDivElement, UnitSlotProps>(({
          </div>
        ))}
 
-       {/* 레벨업 이펙트 */}
-       {isLevelUp && (
-         <div className="level-up-container">
-           <div className="level-up-ring"></div>
-           <div className="level-up-particles">
-             {[...Array(12)].map((_, i) => (
-               <div key={i} className="particle-spark" style={{ '--i': i } as CSSProperties} />
-             ))}
-           </div>
-           <div className="level-up-text">LEVEL UP!</div>
-         </div>
-       )}
 
        {unit && (
        <Card 
@@ -88,12 +76,7 @@ export const UnitSlot = forwardRef<HTMLDivElement, UnitSlotProps>(({
          draggable={draggable}
          onDragStart={onDragStart}
        >
-          {/* 카드 스택 배지 */}
-          {unit.cardStack > 1 && (
-            <div key={unit.cardStack} className="stack-badge">
-              x{unit.cardStack}
-            </div>
-          )}
+         
 
           {/* 툴팁: 마우스 오버 시 상세 정보 표시 */}
           {showTooltip && <UnitTooltip unit={unit} />}
